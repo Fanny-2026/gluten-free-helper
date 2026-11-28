@@ -1,3 +1,5 @@
 import { defineConfig } from 'vite';
 
-export default defineConfig({});
+export default defineConfig(({ command, isPreview }) => ({
+  base: command === 'serve' && !isPreview ? '/' : '/gluten-free-helper/'
+}));
