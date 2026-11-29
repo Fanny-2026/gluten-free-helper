@@ -1,17 +1,19 @@
 import { useState } from 'react';
 import { listRecipeCards } from '../catalog/recipeCatalog';
 import { createCookingRepository } from '../domain/cooking';
-import { matchRecipe } from '../domain/matching';
+import { ingredientKey, matchRecipe, recipeConflicts } from '../domain/matching';
 import { createProfileRepository, ProfileDataError } from '../domain/profile';
 import type {
   CookingSession, CookingSessionId, MatchResult, RecipeCard, RecipeVersion, RecipeVersionDraft,
-  RestrictionSet, SevereSymptom, VersionId
+  RecipeId, RestrictionSet, SevereSymptom, VersionId
 } from '../domain/types';
 import { createVersionRepository } from '../domain/versions';
 import type { KeyValueStore } from '../storage/keyValueStore';
 import { parseProducts } from './products';
 import { readVersions } from './readVersions';
 import { previewScale } from './scaling';
+import { readShopping, shoppingFor, writeShopping } from './shopping';
+import type { ShoppingList } from './shopping';
 import { blankScale, readView, resetView, writeView } from './viewState';
 import type { AppViewModel, ScaleField, ScaleForm, ScaleMethod } from './viewState';
 
@@ -41,7 +43,7 @@ function findMatch(cards: readonly RecipeCard[], view: AppViewModel,
   restrictions: RestrictionSet, severe: readonly SevereSymptom[]
 ): MatchResult {
   const availableProducts = [...view.products, ...parseProducts(view.otherProducts)];
-  return matchRecipe({ availableProducts, restrictions, urgentSymptoms: severe }, cards);
+  return matchRecipe({ availableProducts, restrictions, urgentSymptoms: severe, preferredCardId: view.cardId }, cards);
 }
 
 export function useDemo(store: KeyValueStore) {
@@ -57,7 +59,7 @@ export function useDemo(store: KeyValueStore) {
   const [profileRead, setProfileRead] = useState(() => readOwner(profile.getOwnerRestrictions));
   const [view, setView] = useState<AppViewModel>(() =>
     profileRead.error ? { ...initial.view, screen: 'input' } : initial.view);
-  const [versionRead, setVersionRead] = useState(() => readVersions(versionRepo, cards));
+  const [versionRead, setVersionRead] = useState(() => readVersions(versionRepo));
   const [session, setSession] = useState(() => cookingRepo.resumeCooking());
   const [deletion, setDeletion] = useState<VersionId | null>(null);
   const [scaleError, setScaleError] = useState<Extract<ReturnType<typeof previewScale>, { kind: 'error' }> | null>(null);
@@ -67,19 +69,27 @@ export function useDemo(store: KeyValueStore) {
   const [inputError, setInputError] = useState<{ field: InputField; message: string } | null>(null);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [viewError, setViewError] = useState(initial.error);
+  const [shopping, setShopping] = useState(() => {
+    try { return { lists: readShopping(store), error: false }; }
+    catch { return { lists: [] as ShoppingList[], error: true }; }
+  });
 
   const match = view.screen === 'result' && restrictions ? findMatch(cards, view, restrictions, severe) : null;
   const productOptions = new Map(cards.flatMap((card) =>
     card.ingredients.map((item) => [item.normalizedName, item.name] as const)));
   productOptions.delete('безглютеновая хлебная смесь');
-  productOptions.delete('активные сухие дрожжи');
   productOptions.set('безглютеновая закваска', 'Безглютеновая закваска');
   // These pantry choices remain inputs to the existing matcher; they do not create recipes.
   for (const [id, name] of [
     ['куриное филе', 'Куриное филе'], ['кабачок', 'Кабачок'], ['морковь', 'Морковь'],
-    ['сыр', 'Сыр'], ['рис', 'Рис'], ['помидор', 'Помидор']
+    ['сыр', 'Сыр'], ['рис', 'Рис'], ['помидор', 'Помидор'],
+    ['безглютеновая мучная смесь', 'Безглютеновая мучная смесь'],
+    ['разрыхлитель', 'Разрыхлитель'], ['дрожжи', 'Дрожжи']
   ]) productOptions.set(id, name);
   const products = [...productOptions];
+  const customProducts = view.customProducts ?? [];
+  const availableProducts = [...view.products, ...parseProducts(view.otherProducts)];
+  const catalogCard = cards.find((item) => item.id === view.cardId);
   const version = versionRead.entries.find((item) => item.id === view.versionId);
   const cookingVersion = versionRead.entries.find((item) => item.id === session?.versionId);
   const canResumeCooking = validSession(session, cookingVersion);
@@ -94,7 +104,7 @@ export function useDemo(store: KeyValueStore) {
       writeView(store, temporaryResult ? { ...next, screen: 'input', cardId: null } : next);
       setViewError(null);
     } catch {
-      setViewError('Не удалось записать состояние демо. Введённое остаётся на этой странице.');
+      setViewError('Не удалось записать состояние приложения. Введённое остаётся на этой странице.');
     }
   }
 
@@ -110,6 +120,67 @@ export function useDemo(store: KeyValueStore) {
     const selected = view.products.includes(product)
       ? view.products.filter((item) => item !== product) : [...view.products, product];
     updateView({ ...view, products: selected, openField: null });
+  }
+
+  function addCustomProduct(name: string): string | null {
+    const cleaned = name.trim().replace(/\s+/g, ' ');
+    if (!/\p{L}/u.test(cleaned) || cleaned.length > 80) return 'Введи название продукта, до 80 символов.';
+    const key = ingredientKey(cleaned);
+    const predefined = products.find(([id]) => ingredientKey(id) === key);
+    const existing = customProducts.find((item) => ingredientKey(item) === key);
+    const next = predefined || existing ? customProducts : [...customProducts, cleaned];
+    const id = predefined?.[0] ?? key;
+    setInputError(null);
+    setFeedback(null);
+    updateView({ ...view, customProducts: next, products: [...new Set([...view.products, id])], openField: null });
+    return null;
+  }
+
+  function removeCustomProduct(name: string) {
+    updateView({ ...view, customProducts: customProducts.filter((item) => item !== name),
+      products: view.products.filter((item) => item !== ingredientKey(name)) });
+  }
+
+  function editShopping(edit: (current: ShoppingList[]) => ShoppingList[]): boolean {
+    try {
+      const lists = edit(readShopping(store));
+      writeShopping(store, lists);
+      setShopping({ lists, error: false });
+      return true;
+    } catch {
+      setShopping((previous) => ({ ...previous, error: true }));
+      setFeedback({ kind: 'error', message: 'Не удалось обновить список покупок. Повтори действие.' });
+      return false;
+    }
+  }
+
+  function addShopping(card: RecipeCard) {
+    if (severe.length || !restrictions || recipeConflicts(card, restrictions).length) return;
+    const list = shoppingFor(card, availableProducts);
+    if (!list.items.length) {
+      setFeedback({ kind: 'success', message: 'Все обязательные ингредиенты отмечены в продуктах.' });
+      return;
+    }
+    if (editShopping((current) => {
+      const previous = current.find((item) => item.id === list.id);
+      if (previous) list.items = list.items.map((row) => ({
+        ...row, checked: previous.items.some((item) => item.checked && item.ingredient.normalizedName === row.ingredient.normalizedName)
+      }));
+      return [...current.filter((item) => item.id !== list.id), list];
+    })) {
+      goTo('shopping');
+      setFeedback({ kind: 'success', message: 'Недостающие ингредиенты добавлены в покупки.' });
+    }
+  }
+
+  function toggleShoppingItem(id: string, name: string, checked: boolean) {
+    editShopping((lists) => lists.map((list) => list.id === id ? {
+      ...list, items: list.items.map((row) => row.ingredient.normalizedName === name ? { ...row, checked } : row)
+    } : list));
+  }
+
+  function removeShoppingList(id: string) {
+    if (editShopping((lists) => lists.filter((list) => list.id !== id))) setFeedback(null);
   }
 
   function setOtherProducts(otherProducts: string) {
@@ -163,7 +234,7 @@ export function useDemo(store: KeyValueStore) {
     setInputError(error);
     if (error) return error.field;
 
-    const result = findMatch(cards, view, restrictions, severe);
+    const result = findMatch(cards, { ...view, cardId: null }, restrictions, severe);
     setFeedback(null);
     updateView({ ...view, screen: 'result', cardId: result.kind === 'matched' ? result.card.id : null });
     return null;
@@ -175,7 +246,7 @@ export function useDemo(store: KeyValueStore) {
       setViewError(null);
       setFeedback(null);
     } catch {
-      setViewError('Не удалось восстановить состояние демо. Повтори попытку.');
+      setViewError('Не удалось восстановить состояние приложения. Повтори попытку.');
     }
   }
 
@@ -187,7 +258,7 @@ export function useDemo(store: KeyValueStore) {
   }
 
   function refreshVersions() {
-    const reading = readVersions(versionRepo, cards);
+    const reading = readVersions(versionRepo);
     setVersionRead((previous) => ({
       status: reading.status,
       entries: reading.status === 'ok' || reading.entries.length > 0 ? reading.entries : previous.entries
@@ -222,8 +293,20 @@ export function useDemo(store: KeyValueStore) {
     setFeedback({ kind: 'success', message: result.duplicate ? 'Этот вариант уже сохранён.' : 'Рецепт сохранён.' });
   }
 
-  function saveSelectedCard() {
-    if (match?.kind === 'matched') saveVersion({ card: match.card, reason: 'Исходная карточка' });
+  function openCatalogCard(id: RecipeId) {
+    setFeedback(null);
+    updateView({ ...view, screen: 'catalog-detail', cardId: id, openField: null });
+  }
+
+  function pickMatch(id: RecipeId) {
+    setFeedback(null);
+    updateView({ ...view, screen: 'result', cardId: id });
+    document.scrollingElement?.scrollTo(0, 0);
+  }
+
+  function saveSelectedCard(card: RecipeCard) {
+    if (severe.length || !restrictions || recipeConflicts(card, restrictions).length) return;
+    saveVersion({ card, reason: card.appliedSubstitutions?.length ? 'Вариант с заменой' : 'Из каталога' });
   }
 
   function deleteVersion() {
@@ -279,7 +362,8 @@ export function useDemo(store: KeyValueStore) {
       const next = update();
       const confirmation = cookingRepo.resumeCooking();
       if (!next || !validSession(confirmation, selected) || next.id !== confirmation.id
-        || next.confirmedStepIndex !== confirmation.confirmedStepIndex) throw new Error('Cooking session not confirmed');
+        || next.confirmedStepIndex !== confirmation.confirmedStepIndex
+        || JSON.stringify(next.timers) !== JSON.stringify(confirmation.timers)) throw new Error('Cooking session not confirmed');
       setSession(confirmation);
       setFeedback(null);
       return true;
@@ -289,9 +373,13 @@ export function useDemo(store: KeyValueStore) {
     }
   }
 
-  function openCooking(selected: RecipeVersion) {
+  function openCooking(selected: RecipeVersion, restart = false) {
+    if (severe.length || !restrictions || recipeConflicts(selected.card, restrictions).length) {
+      setFeedback({ kind: 'error', message: 'Этот сохранённый вариант расходится с текущими ограничениями. Проверь профиль и состав.' });
+      return;
+    }
     const recent = cookingRepo.resumeCooking();
-    if (validSession(recent, selected)) {
+    if (!restart && validSession(recent, selected)) {
       setSession(recent);
       setFeedback(null);
     } else if (!applyCookingUpdate(() => cookingRepo.startCooking(selected.id, selected.card.steps.length), selected)) {
@@ -310,8 +398,17 @@ export function useDemo(store: KeyValueStore) {
     if (validSession(session, version)) applyCookingUpdate(() => cookingRepo.goBack(session.id), version!);
   }
 
+  function changeTimer(action: 'start' | 'pause' | 'reset') {
+    if (!version || !validSession(session, version)) return;
+    const index = session.confirmedStepIndex + 1;
+    const minutes = version.card.steps[index]?.minutes;
+    if (minutes) applyCookingUpdate(() => cookingRepo.changeTimer(session.id, index, action, minutes * 60_000), version);
+  }
+
   return {
     view, owner, profileError: profileRead.error, recoverProfile, restrictions, severe, inputError, feedback, viewError, match, products,
+    customProducts, availableProducts, addCustomProduct, removeCustomProduct, cards, catalogCard, openCatalogCard, pickMatch,
+    shopping, addShopping, toggleShoppingItem, removeShoppingList,
     versions: versionRead.entries, versionStatus: versionRead.status, version, deletion,
     cookingVersion: canResumeCooking ? cookingVersion : undefined,
     session: validSession(session, version) ? session : null, scaleError, scalePreview,
@@ -321,7 +418,7 @@ export function useDemo(store: KeyValueStore) {
     openScale, calculateScale, saveScale,
     setScaleMethod: (method: ScaleMethod) => editScale({ ...view.scale, method }, null),
     setScaleField: (field: ScaleField, value: string) => editScale({ ...view.scale, [field]: value }, field),
-    openCooking, advanceCooking, previousCookingStep,
+    openCooking, advanceCooking, previousCookingStep, changeTimer,
     focusField: (openField: AppViewModel['openField']) => {
       if (openField !== view.openField) updateView({ ...view, openField });
     }

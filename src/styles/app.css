@@ -73,7 +73,6 @@ h3 { font-size: var(--font-h3); }
   background: var(--color-orange-line);
 }
 
-.demo-label { color: var(--color-muted); font-size: var(--font-meta); }
 .main-content {
   flex: 1;
   width: 100%;
@@ -299,7 +298,7 @@ figure.start-recipe { background: var(--color-sage); }
   gap: var(--space-2);
 }
 
-.allergen-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 6.5rem), 1fr)); }
+.allergen-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.25rem), 1fr)); }
 .choice {
   display: flex;
   align-items: center;
@@ -420,6 +419,7 @@ progress { width: 100%; height: var(--space-2); accent-color: var(--color-olive)
 }
 
 @media (max-width: 35rem) {
+  :root { scroll-padding-block-end: calc(7.5rem + var(--inset-bottom)); }
   .app-shell { border-inline: none; }
   .screen-stack > .button-primary, .screen-stack > .button-danger, .cooking-actions .button { width: 100%; }
 }
@@ -430,4 +430,28 @@ progress { width: 100%; height: var(--space-2); accent-color: var(--color-olive)
 
 @media (prefers-reduced-motion: reduce) {
   :root { --motion-feedback: 0ms; }
+}
+
+.install-help {
+  flex-basis: 100%;
+  color: var(--color-muted);
+  font-size: var(--font-secondary);
+}
+.install-help p + p { margin-top: var(--space-1); }
+.custom-product {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  margin-block-end: var(--space-2);
+}
+.custom-product .choice { flex: 1; display: flex; }
+.custom-product .product-visual { display: none; }
+.nested-fieldset > .button { margin-block-start: var(--space-2); }
+.step-timer > [role="timer"] { font-size: 2rem; font-variant-numeric: tabular-nums; }
+.shopping-item { margin-block-end: var(--space-2); }
+.shopping-item span { flex: 1; }
+.shopping-item small { display: block; color: var(--color-muted); }
+.shopping-item strong { text-align: end; }
+@container (max-width: 25rem) {
+  .bottom-nav button { flex-basis: 30%; }
 }

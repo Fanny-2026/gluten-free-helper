@@ -1,5 +1,6 @@
 import type { KeyValueStore } from '../storage/keyValueStore';
 import type { RestrictionSet } from './types';
+import { isAllergen } from './types';
 
 export interface ProfileRepository {
   getOwnerRestrictions(): RestrictionSet;
@@ -54,9 +55,7 @@ export function createProfileRepository(
         typeof parsed.wheatAllergy !== 'boolean' ||
         (parsed.sugarPreference !== undefined && !['any', 'no-added-sugar', 'sugar-substitute'].includes(parsed.sugarPreference)) ||
         !Array.isArray(parsed.allergens) ||
-        !parsed.allergens.every((item) =>
-          ['milk', 'egg', 'peanut', 'tree-nut', 'soy', 'sesame'].includes(item)
-        )
+        !parsed.allergens.every((item) => isAllergen(item) && item !== 'wheat')
       ) {
         throw new ProfileDataError();
       }

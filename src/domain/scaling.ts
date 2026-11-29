@@ -18,9 +18,11 @@ function scale(base: ScaleBase, factor: number, field: string): ScaleResult {
   }
   const scaledIngredients = base.ingredients.map((ingredient) => ({
     ...ingredient,
-    grams: ingredient.grams === null ? null : ingredient.grams * factor
+    grams: ingredient.grams === null ? null : ingredient.grams * factor,
+    ...(ingredient.amount && { amount: { ...ingredient.amount, value: ingredient.amount.value * factor } })
   }));
-  if (scaledIngredients.some((ingredient) => ingredient.grams !== null && !Number.isFinite(ingredient.grams))) {
+  if (scaledIngredients.some((ingredient) => (ingredient.grams !== null && !Number.isFinite(ingredient.grams))
+    || (ingredient.amount && !Number.isFinite(ingredient.amount.value)))) {
     return error(field);
   }
   return {

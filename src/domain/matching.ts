@@ -1,4 +1,5 @@
 import type { Ingredient, MatchInput, MatchResult, RecipeCard } from './types';
+import { allergenLabels } from './types';
 
 export const urgentInstructions =
   'При внезапном отёке горла или языка, затруднённом дыхании или потере сознания немедленно вызови скорую помощь. '
@@ -6,7 +7,7 @@ export const urgentInstructions =
   + 'Опиши симптомы диспетчеру и следуй его указаниям.';
 
 function normalize(value: string): string {
-  return value.trim().toLocaleLowerCase('ru-RU').replace(/\s+/g, ' ');
+  return value.normalize('NFKC').trim().toLocaleLowerCase('ru-RU').replaceAll('ё', 'е').replace(/\s+/g, ' ');
 }
 
 const aliases = new Map([
@@ -16,13 +17,26 @@ const aliases = new Map([
   ['мука зелёной гречки', 'гречневая мука'],
   ['мука зеленой гречки', 'гречневая мука'],
   ['киноа', 'крупа киноа'],
-  ['масло растительное', 'растительное масло']
+  ['масло растительное', 'растительное масло'],
+  ['картошка', 'картофель'],
+  ['нут консервированный', 'консервированный нут'],
+  ['филе лосося', 'лосось'],
+  ['помидоры', 'помидор'],
+  ['бананы', 'банан']
 ]);
 
 const glutenFreeStarter = 'безглютеновая закваска';
 
+export function ingredientKey(name: string): string {
+  const key = normalize(name);
+  return normalize(aliases.get(key) ?? key);
+}
+
 function enteredProductConflicts(entered: ReadonlySet<string>, cards: readonly RecipeCard[], restrictions: MatchInput['restrictions']): string[] {
-  const recognized = new Set(cards.flatMap((card) => card.ingredients.map((item) => normalize(item.normalizedName))));
+  const recognized = new Set(cards.flatMap((card) => [
+    ...card.ingredients.map((item) => ingredientKey(item.normalizedName)),
+    ...(card.substitutions ?? []).map(({ replacement }) => ingredientKey(replacement.normalizedName))
+  ]));
   recognized.add(glutenFreeStarter);
   return [...entered].flatMap((product) => {
     const wheat = /пшениц|пшенич|спельт|полб|булгур|кускус|семолин|манк|манн/u.test(product);
@@ -56,6 +70,9 @@ function blockingReasons(ingredient: Ingredient, input: MatchInput): string[] {
   ) {
     reasons.push(`${ingredient.name}: содержит пшеницу.`);
   }
+  if (ingredient.uncertainAllergens && (input.restrictions.wheatAllergy || input.restrictions.allergens.length > 0)) {
+    reasons.push(`${ingredient.name}: аллергенный состав зависит от марки. Карточка исключена при выбранных ограничениях.`);
+  }
   const selectedAllergens = new Set(input.restrictions.allergens);
   for (const allergen of ingredient.allergens) {
     if (allergen !== 'wheat' && selectedAllergens.has(allergen)) {
@@ -82,16 +99,48 @@ function missingEquipment(card: RecipeCard, availableEquipment?: readonly string
   });
 }
 
-function allergenLabel(allergen: Exclude<Ingredient['allergens'][number], 'wheat'>): string {
-  const labels: Record<Exclude<Ingredient['allergens'][number], 'wheat'>, string> = {
-    milk: 'молоко',
-    egg: 'яйцо',
-    peanut: 'арахис',
-    'tree-nut': 'орехи',
-    soy: 'соя',
-    sesame: 'кунжут'
+function allergenLabel(allergen: Ingredient['allergens'][number]): string {
+  return allergenLabels[allergen].toLocaleLowerCase('ru-RU');
+}
+
+export function recipeConflicts(card: RecipeCard, restrictions: MatchInput['restrictions']): string[] {
+  const input: MatchInput = { availableProducts: [], restrictions };
+  const reasons = card.ingredients.flatMap((item) => blockingReasons(item, input));
+  const sugar = restrictions.sugarPreference ?? 'any';
+  if (sugar !== 'any' && card.sweetening !== sugar) reasons.push('Рецепт не соответствует настройке добавленного сахара.');
+  return reasons;
+}
+
+export function missingIngredients(card: RecipeCard, products: readonly string[]): Ingredient[] {
+  const available = new Set(products.map(ingredientKey));
+  return card.ingredients.filter((item) => item.required && !available.has(ingredientKey(item.normalizedName)));
+}
+
+function suggestSubstitutions(card: RecipeCard, available: ReadonlySet<string>, input: MatchInput): RecipeCard {
+  const changes = (card.substitutions ?? []).filter(({ ingredient, replacement }) => {
+    const original = card.ingredients.find((item) => item.name === ingredient);
+    return original && (!available.has(ingredientKey(original.normalizedName)) || blockingReasons(original, input).length > 0)
+      && available.has(ingredientKey(replacement.normalizedName))
+      && !card.ingredients.some((item) => ingredientKey(item.normalizedName) === ingredientKey(replacement.normalizedName))
+      && blockingReasons(replacement, input).length === 0;
+  });
+  if (!changes.length) return card;
+  const byName = new Map(changes.map((rule) => [rule.ingredient, rule]));
+  return {
+    ...card,
+    substitutions: undefined,
+    ingredients: card.ingredients.map((item) => byName.get(item.name)?.replacement ?? item),
+    steps: card.steps.map((step) => ({
+      ...step,
+      ingredientNames: step.ingredientNames.map((name) => byName.get(name)?.replacement.name ?? name)
+    })),
+    appliedSubstitutions: changes.map(({ ingredient, replacement, explanation }) =>
+      ({ original: ingredient, replacement: replacement.name, explanation }))
   };
-  return labels[allergen];
+}
+
+export function recipeForPantry(card: RecipeCard, products: readonly string[], restrictions: MatchInput['restrictions']): RecipeCard {
+  return suggestSubstitutions(card, new Set(products.map(ingredientKey)), { availableProducts: products, restrictions });
 }
 
 export function matchRecipe(input: MatchInput, cards: readonly RecipeCard[]): MatchResult {
@@ -102,11 +151,11 @@ export function matchRecipe(input: MatchInput, cards: readonly RecipeCard[]): Ma
     };
   }
 
-  const available = new Set(input.availableProducts.map(normalize).filter(Boolean).map((product) => aliases.get(product) ?? product));
+  const available = new Set(input.availableProducts.map(ingredientKey).filter(Boolean));
   const conflicts = enteredProductConflicts(available, cards, input.restrictions);
   const starterNote = available.has(glutenFreeStarter)
     && !cards.some((card) => card.ingredients.some((ingredient) => ingredient.normalizedName === glutenFreeStarter))
-    ? 'В демо пока нет рецептов на безглютеновой закваске.'
+    ? 'В каталоге пока нет рецептов на безглютеновой закваске.'
     : null;
   const sugarPreference = input.restrictions.sugarPreference ?? 'any';
   const eligibleCards = sugarPreference === 'any' ? cards : cards.filter((card) => card.sweetening === sugarPreference);
@@ -118,8 +167,9 @@ export function matchRecipe(input: MatchInput, cards: readonly RecipeCard[]): Ma
   const allBlockedReasons = new Set<string>();
   let zeroMatches = false;
 
-  for (const card of eligibleCards) {
-    const reasons = card.ingredients.flatMap((item) => blockingReasons(item, input));
+  for (const original of eligibleCards) {
+    const card = suggestSubstitutions(original, available, input);
+    const reasons = recipeConflicts(card, input.restrictions);
     const unavailable = missingEquipment(card, input.availableEquipment);
     for (const equipment of unavailable) {
       reasons.push(`${card.title}: недоступна техника «${equipment}».`);
@@ -130,7 +180,7 @@ export function matchRecipe(input: MatchInput, cards: readonly RecipeCard[]): Ma
     }
     const required = card.ingredients.filter((item) => item.required);
     const missing = required
-      .filter((item) => !available.has(normalize(item.normalizedName)))
+      .filter((item) => !available.has(ingredientKey(item.normalizedName)))
       .map((item) => item.name);
     if (missing.length === required.length) {
       zeroMatches = true;
@@ -145,20 +195,21 @@ export function matchRecipe(input: MatchInput, cards: readonly RecipeCard[]): Ma
 
   candidates.sort(
     (left, right) =>
+      Number(left.missing.length > 0) - Number(right.missing.length > 0) ||
       right.matched - left.matched ||
       left.missing.length - right.missing.length ||
       left.card.title.localeCompare(right.card.title, 'ru-RU')
   );
 
-  const winner = candidates[0];
-  if (!winner || conflicts.length > 0) {
+  const winner = candidates.find(({ card }) => card.id === input.preferredCardId) ?? candidates[0];
+  if (!winner) {
     const reasons = new Set(conflicts);
     if (starterNote) reasons.add(starterNote);
     if (!winner) {
       if (eligibleCards.length === 0 && sugarPreference !== 'any') {
         reasons.add(sugarPreference === 'sugar-substitute'
-          ? 'В демо пока нет карточек с сахарозаменителем.'
-          : 'В демо пока нет карточек без добавленного сахара.');
+          ? 'В каталоге пока нет карточек с сахарозаменителем.'
+          : 'В каталоге пока нет карточек без добавленного сахара.');
       }
       for (const reason of allBlockedReasons) reasons.add(reason);
       if (zeroMatches) reasons.add('Ни один из отмеченных продуктов не совпал с обязательными ингредиентами подходящих карточек.');
@@ -168,7 +219,7 @@ export function matchRecipe(input: MatchInput, cards: readonly RecipeCard[]): Ma
       blockedReasons:
         reasons.size > 0
           ? [...reasons]
-          : ['В тестовом каталоге нет карточки для выбранных условий.'],
+          : ['В каталоге нет карточки для выбранных условий.'],
       suggestions: [input.restrictions.glutenMode === 'strict'
         ? 'Проверь состав спорных продуктов или измени список продуктов и повтори подбор.'
         : 'Измени продукты или ограничения и повтори подбор.']
@@ -179,8 +230,10 @@ export function matchRecipe(input: MatchInput, cards: readonly RecipeCard[]): Ma
     kind: 'matched',
     card: winner.card,
     missing: winner.missing,
+    alternatives: candidates.filter((candidate) => candidate !== winner).slice(0, 4).map(({ card }) => card),
     reasons: [
       ...(starterNote ? [starterNote] : []),
+      ...conflicts.map((reason) => `Не использовано в подборе: ${reason}`),
       ...(input.restrictions.glutenMode === 'ingredients'
         ? ['В рецепте исключены известные источники глютена. Возможны следы глютена.']
         : []),
@@ -206,7 +259,9 @@ export function formatMatchResult(result: MatchResult): string {
     return [...result.blockedReasons, ...result.suggestions].join('\n');
   }
   const ingredients = result.card.ingredients.map(
-    (item) => `- ${item.name} — ${item.grams === null ? 'нет данных' : `${item.grams} г`}`
+    (item) => `- ${item.name} — ${item.grams === null
+      ? (item.amount ? `${item.amount.value} ${item.amount.unit}` : 'по вкусу или по источнику')
+      : `${item.grams} г`}`
   );
   const warnings = result.card.kitchenWarnings.map((warning) => `- ${warning}`);
   const steps = result.card.steps.map(
@@ -225,8 +280,7 @@ export function formatMatchResult(result: MatchResult): string {
     ...steps,
     `Источник: ${result.card.source.author} — ${result.card.source.title}`,
     `Прямая ссылка: ${result.card.source.url}`,
-    'Статус: адаптированная демонстрационная карточка, не испытано приготовлением.',
-    'Конкретная упаковка и кухня этим демо не подтверждены.',
-    'Рынок нужно выбрать перед пилотом.'
+    'Карточка сверена с источником. Не испытано приготовлением командой приложения.',
+    'Проверь конкретные упаковки и условия приготовления.'
   ].join('\n');
 }

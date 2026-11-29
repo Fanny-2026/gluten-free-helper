@@ -62,21 +62,22 @@ describe('Подбор рецепта', () => {
     const store = new MemoryKeyValueStore();
     render(createElement(App, { store }));
     fireEvent.click(screen.getByRole('button', { name: 'Старт' }));
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Безглютеновая мучная смесь' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Другие продукты' }),
+      { target: { value: 'Безглютеновая смесь King Arthur All-Purpose, растительное масло' } });
     fireEvent.click(screen.getByRole('button', { name: 'Подобрать рецепт' }));
 
     const write = vi.spyOn(store, 'setItem').mockImplementation(() => { throw new Error('quota'); });
     fireEvent.click(screen.getByRole('button', { name: 'Сохранить рецепт' }));
     expect(screen.getByRole('alert')).toHaveTextContent('Не удалось сохранить рецепт');
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: /безглютеновые блины или вафли/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /безглютеновые блины King Arthur/i })).toBeInTheDocument();
 
     write.mockRestore();
     fireEvent.click(screen.getByRole('button', { name: 'Сохранить рецепт' }));
     expect(screen.getByRole('status')).toHaveTextContent('Рецепт сохранён');
   });
 
-  it.each(['тыква', 'молоко, неизвестная мука'])('показывает причины доменного отказа и сохраняет ввод: %s', (products) => {
+  it.each(['тыква', 'неизвестная мука'])('показывает причины доменного отказа и сохраняет ввод: %s', (products) => {
     render(createElement(App, { store: new MemoryKeyValueStore() }));
     fireEvent.click(screen.getByRole('button', { name: 'Старт' }));
     fireEvent.change(screen.getByRole('textbox', { name: 'Другие продукты' }), { target: { value: products } });
@@ -126,7 +127,7 @@ describe('Подбор рецепта', () => {
     fireEvent.change(screen.getByRole('combobox', { name: 'Добавленный сахар' }), { target: { value: 'sugar-substitute' } });
     fireEvent.click(screen.getByRole('button', { name: 'Подобрать рецепт' }));
     expect(screen.getByRole('heading', { name: 'Совпадений нет' })).toBeVisible();
-    expect(screen.getByText('В демо пока нет карточек с сахарозаменителем.')).toBeVisible();
+    expect(screen.getByText('В каталоге пока нет карточек с сахарозаменителем.')).toBeVisible();
   });
 
   it('показывает срочную инструкцию до ввода симптомов и заменяет подбор рецепта', () => {
@@ -159,7 +160,7 @@ describe('Подбор рецепта', () => {
     render(createElement(App, { store }));
     expect(screen.getByRole('checkbox', { name: 'Дрожжи' })).toBeChecked();
     fireEvent.click(screen.getByText('Ещё продукты'));
-    expect(screen.queryByText('Активные сухие дрожжи')).not.toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'Активные сухие дрожжи' })).not.toBeChecked();
     const starter = screen.getByRole('checkbox', { name: 'Безглютеновая закваска' });
     fireEvent.click(starter);
     expect(starter).toBeChecked();

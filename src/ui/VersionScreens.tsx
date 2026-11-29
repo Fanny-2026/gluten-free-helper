@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import { formatNumber } from '../app/scaling';
 import type { useDemo } from '../app/useDemo';
 import type { RecipeVersion } from '../domain/types';
-import { KitchenCheck, Provenance, RecipeDetails } from './RecipeDetails';
+import { KitchenCheck, Provenance, RecipeDetails, recipeTitle } from './RecipeDetails';
 
 type Demo = ReturnType<typeof useDemo>;
 const dateFormat = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'medium', timeStyle: 'short' });
@@ -46,7 +46,7 @@ export function VersionList({ demo }: { demo: Demo }) {
       {deleting && (
         <section className="panel confirm-panel" role="alertdialog" aria-labelledby="delete-title" aria-describedby="delete-info">
           <h2 id="delete-title">Удалить рецепт?</h2>
-          <p id="delete-info">{deleting.card.title} · {deleting.reason}. Это удалит выбранную запись из этого браузера.</p>
+          <p id="delete-info">{recipeTitle(deleting.card)} · {deleting.reason}. Это удалит выбранную запись из этого браузера.</p>
           <div className="actions">
             <button type="button" className="button button-secondary" ref={cancel} onClick={() => demo.requestDeletion(null)}>Отмена</button>
             <button type="button" className="button button-danger" disabled={demo.versionStatus !== 'ok'} onClick={demo.deleteVersion}>Удалить рецепт</button>
@@ -58,7 +58,7 @@ export function VersionList({ demo }: { demo: Demo }) {
           {[...demo.versions].reverse().map((version) => (
             <li className="panel version-item" key={version.id}>
               <div>
-                <h2>{version.card.title}</h2>
+                <h2>{recipeTitle(version.card)}</h2>
                 <VersionInfo version={version} versions={demo.versions} />
               </div>
               <div className="actions">
@@ -86,7 +86,7 @@ export function VersionDetail({ demo, version }: { demo: Demo; version: RecipeVe
     <article className="screen-stack">
       <div className="page-heading">
         <p className="section-label">Сохранённый рецепт</p>
-        <h1>{card.title}</h1>
+        <h1>{recipeTitle(card)}</h1>
         <p className="lead">{card.yieldLabel} · {formatNumber(card.totalMinutes)} мин.</p>
         <VersionInfo version={version} versions={demo.versions} />
         <Provenance card={card} />
@@ -95,6 +95,7 @@ export function VersionDetail({ demo, version }: { demo: Demo; version: RecipeVe
       <div className="actions">
         <button type="button" className="button button-primary" onClick={() => demo.openCooking(version)}>Готовить по шагам</button>
         <button type="button" className="button button-secondary" onClick={demo.openScale}>Пересчитать</button>
+        <button type="button" className="button button-secondary" onClick={() => demo.addShopping(card)}>Добавить в покупки</button>
       </div>
       <RecipeDetails card={card} />
     </article>

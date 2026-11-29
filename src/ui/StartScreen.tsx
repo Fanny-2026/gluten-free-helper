@@ -4,6 +4,7 @@ import fougasseImage from '../assets/img/fougasse.webp';
 import { getRecipeCard } from '../catalog/recipeCatalog';
 import type { RecipeId } from '../domain/types';
 import { Icon } from './Icon';
+import { recipeTitle } from './RecipeDetails';
 
 const fougasse = getRecipeCard('gfa-fougasse' as RecipeId);
 
@@ -38,7 +39,7 @@ export function StartScreen({ demo }: { demo: StartDemo }) {
             <span className="start-recipe-media"><Icon name="book" /></span>
             <span className="start-recipe-content">
               <span className="start-recipe-label">Последний сохранённый рецепт</span>
-              <strong className="start-recipe-title">{latest.card.title}</strong>
+              <strong className="start-recipe-title">{recipeTitle(latest.card)}</strong>
               <span className="start-recipe-meta">{latest.card.yieldLabel} · {formatNumber(latest.card.totalMinutes)} мин.</span>
             </span>
             <Icon name="arrow" className="start-recipe-arrow" />

@@ -42,7 +42,7 @@ export function ScaleScreen({ demo, version }: { demo: ReturnType<typeof useDemo
     <section className="screen-stack">
       <div className="page-heading">
         <h1>Пересчитать рецепт</h1>
-        <p className="lead">{version.card.title}</p>
+        <p className="lead">{version.card.title.replace(/^Демо: /u, '')}</p>
       </div>
       <form className="panel screen-stack" onSubmit={submit}>
         <fieldset className="nested-fieldset">

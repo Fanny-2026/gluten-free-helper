@@ -1,7 +1,7 @@
 import type { RecipeId, VersionId } from '../domain/types';
 import type { KeyValueStore } from '../storage/keyValueStore';
 
-export type DemoScreen = 'start' | 'input' | 'result' | 'versions' | 'version' | 'scale' | 'cooking';
+export type DemoScreen = 'start' | 'input' | 'result' | 'catalog' | 'catalog-detail' | 'shopping' | 'versions' | 'version' | 'scale' | 'cooking';
 export type ScaleMethod = 'servings' | 'round-pan';
 export type ScaleField = 'targetServings' | 'baseDiameterCm' | 'targetDiameterCm';
 
@@ -16,6 +16,7 @@ export interface ScaleForm {
 export interface AppViewModel {
   screen: DemoScreen;
   products: string[];
+  customProducts?: string[];
   otherProducts: string;
   unavailableEquipment?: string[];
   cardId: RecipeId | null;
@@ -25,7 +26,7 @@ export interface AppViewModel {
 }
 
 const key = 'gf-demo:app-view:v1';
-const screens: ReadonlySet<unknown> = new Set(['start', 'input', 'result', 'versions', 'version', 'scale', 'cooking']);
+const screens: ReadonlySet<unknown> = new Set(['start', 'input', 'result', 'catalog', 'catalog-detail', 'shopping', 'versions', 'version', 'scale', 'cooking']);
 const fields: ReadonlySet<unknown> = new Set([null, 'otherProducts', 'targetServings', 'baseDiameterCm', 'targetDiameterCm']);
 
 export function blankScale(): ScaleForm {
@@ -57,6 +58,8 @@ export function readView(store: KeyValueStore): { view: AppViewModel; error: str
     const parsed = JSON.parse(raw) as AppViewModel;
     if (!parsed || !screens.has(parsed.screen) || !Array.isArray(parsed.products)
       || !parsed.products.every((item) => typeof item === 'string') || typeof parsed.otherProducts !== 'string'
+      || (parsed.customProducts !== undefined && (!Array.isArray(parsed.customProducts)
+        || !parsed.customProducts.every((item) => typeof item === 'string')))
       || (parsed.unavailableEquipment !== undefined && (!Array.isArray(parsed.unavailableEquipment)
         || !parsed.unavailableEquipment.every((item) => typeof item === 'string')))
       || !(parsed.cardId === null || typeof parsed.cardId === 'string')
@@ -68,7 +71,7 @@ export function readView(store: KeyValueStore): { view: AppViewModel; error: str
   } catch {
     return {
       view: initialView(),
-      error: 'Не удалось прочитать состояние демо. Его можно восстановить отдельно от сохранённых рецептов.'
+      error: 'Не удалось прочитать состояние приложения. Его можно восстановить отдельно от сохранённых рецептов.'
     };
   }
 }

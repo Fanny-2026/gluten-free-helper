@@ -11,6 +11,7 @@ export interface CookingRepository {
   confirmStep(sessionId: CookingSessionId, stepIndex: number): CookingSession | null;
   goBack(sessionId: CookingSessionId): CookingSession | null;
   resumeCooking(): CookingSession | null;
+  changeTimer(sessionId: CookingSessionId, stepIndex: number, action: 'start' | 'pause' | 'reset', durationMs: number): CookingSession | null;
 }
 
 const STORAGE_KEY = 'gf-demo:cooking-session:v1';
@@ -28,7 +29,11 @@ export function createCookingRepository(
         typeof parsed.id !== 'string' ||
         typeof parsed.versionId !== 'string' ||
         !Number.isInteger(parsed.stepCount) ||
-        !Number.isInteger(parsed.confirmedStepIndex)
+        !Number.isInteger(parsed.confirmedStepIndex) ||
+        (parsed.timers !== undefined && (typeof parsed.timers !== 'object' || parsed.timers === null
+          || Object.entries(parsed.timers).some(([key, timer]) => !/^\d+$/u.test(key)
+            || Number(key) >= parsed.stepCount || !timer
+            || ('deadline' in timer ? !Number.isFinite(timer.deadline) : !Number.isFinite(timer.remainingMs)))))
       ) {
         return null;
       }
@@ -82,6 +87,25 @@ export function createCookingRepository(
         confirmedStepIndex: Math.max(-1, current.confirmedStepIndex - 1),
         updatedAt: dependencies.now().toISOString()
       });
+    },
+    changeTimer(sessionId, stepIndex, action, durationMs) {
+      const current = read();
+      if (!current || current.id !== sessionId || stepIndex !== current.confirmedStepIndex + 1
+        || stepIndex >= current.stepCount || !Number.isFinite(durationMs) || durationMs <= 0) return null;
+      const timers = { ...current.timers };
+      const timer = timers[stepIndex];
+      const now = dependencies.now();
+      if (action === 'reset') delete timers[stepIndex];
+      if (action === 'start') {
+        const remainingMs = timer && 'remainingMs' in timer && timer.remainingMs > 0 ? timer.remainingMs : durationMs;
+        if (!timer || !('deadline' in timer) || timer.deadline <= now.getTime()) {
+          timers[stepIndex] = { deadline: now.getTime() + remainingMs };
+        }
+      }
+      if (action === 'pause' && timer && 'deadline' in timer) {
+        timers[stepIndex] = { remainingMs: Math.max(0, timer.deadline - now.getTime()) };
+      }
+      return write({ ...current, timers, updatedAt: now.toISOString() });
     },
     resumeCooking: read
   };

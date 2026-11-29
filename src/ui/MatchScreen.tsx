@@ -2,14 +2,8 @@ import { useEffect, useState } from 'react';
 import { formatNumber } from '../app/scaling';
 import type { useDemo } from '../app/useDemo';
 import { formatMatchResult } from '../domain/matching';
-import { KitchenCheck, Provenance, RecipeDetails } from './RecipeDetails';
-
-const recipeImages: Readonly<Record<string, string>> = {
-  'ka-pancakes': 'pancakes',
-  'ka-sandwich-bread': 'sandwich-bread',
-  'tarvid-buckwheat-quinoa': 'buckwheat-bread',
-  'gfa-fougasse': 'fougasse'
-};
+import { Provenance, RecipePicture } from './RecipeDetails';
+import { RecipePlan } from './RecipePlan';
 
 export function MatchScreen({ demo }: { demo: ReturnType<typeof useDemo> }) {
   const { match } = demo;
@@ -54,7 +48,6 @@ export function MatchScreen({ demo }: { demo: ReturnType<typeof useDemo> }) {
   }
 
   const { card } = match;
-  const image = recipeImages[card.id];
   if (preparing) return (
     <section className="preparing-stage" role="status">
       <h1>Подбираю рецепт…</h1>
@@ -70,22 +63,22 @@ export function MatchScreen({ demo }: { demo: ReturnType<typeof useDemo> }) {
           <h1>{card.title}</h1>
           <p className="lead">Выход · {card.yieldLabel} <span aria-hidden="true">/</span> Время · {formatNumber(card.totalMinutes)} мин.</p>
         </div>
-        {image && <figure className="dish-frame">
-          <img src={`${import.meta.env.BASE_URL}assets/${image}.webp`} alt={card.title.replace(/^Демо: /, '')} />
-          <figcaption>Иллюстрация блюда</figcaption>
-        </figure>}
+        <RecipePicture card={card} />
       </div>
       <Provenance card={card} />
       <section className="panel match-reasons">
         <h2>Почему эта карточка</h2>
+        {Boolean(card.appliedSubstitutions?.length) && <p>Подбор учитывает предложенную замену. Ниже можно выбрать состав.</p>}
         {match.reasons.map((reason) => <p key={reason}>{reason}</p>)}
       </section>
-      <KitchenCheck card={card} />
-      <div className="actions">
-        <button type="button" className="button button-primary" onClick={demo.saveSelectedCard}>Сохранить рецепт</button>
-        <button type="button" className="button button-secondary" onClick={() => demo.goTo('input')}>Изменить ввод</button>
-      </div>
-      <RecipeDetails card={card} />
+      {Boolean(match.alternatives?.length) && <details className="panel">
+        <summary>Другие варианты подбора</summary>
+        <ul className="plain-list">{match.alternatives?.map((candidate) => <li key={candidate.id}>
+          <button type="button" className="button button-secondary" onClick={() => demo.pickMatch(candidate.id)}>{candidate.title}</button>
+        </li>)}</ul>
+      </details>}
+      <RecipePlan key={card.id} card={card} demo={demo} />
+      <button type="button" className="button button-secondary" onClick={() => demo.goTo('input')}>Изменить ввод</button>
       <details className="panel text-result">
         <summary>Текстовая версия результата</summary>
         <pre>{formatMatchResult(match)}{'\n'}Время: {formatNumber(card.totalMinutes)} мин.</pre>

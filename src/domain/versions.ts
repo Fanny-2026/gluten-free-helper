@@ -7,6 +7,7 @@ import type {
   SaveResult,
   VersionId
 } from './types';
+import { amountUnits, isAllergen } from './types';
 
 export interface VersionRepositoryDependencies {
   now: () => Date;
@@ -37,7 +38,9 @@ function isIngredient(value: unknown): value is Ingredient {
     && typeof item.containsWheat === 'boolean' && (item.safetyNote === undefined || typeof item.safetyNote === 'string')
     && (item.safetyStatus === 'allowed' || item.safetyStatus === 'blocked' || item.safetyStatus === 'unknown')
     && Array.isArray(item.allergens)
-    && item.allergens.every((label) => ['wheat', 'milk', 'egg', 'peanut', 'tree-nut', 'soy', 'sesame'].includes(label));
+    && item.allergens.every(isAllergen)
+    && (item.amount === undefined || (item.amount !== null && Number.isFinite(item.amount.value)
+      && item.amount.value > 0 && amountUnits.includes(item.amount.unit)));
 }
 
 function isRecipeVersion(value: unknown): value is RecipeVersion {
@@ -64,7 +67,13 @@ function fingerprint(draft: RecipeVersionDraft): string {
     parentId: draft.parentId ?? null,
     factor: draft.factor ?? 1,
     reason: draft.reason,
-    ingredients: draft.card.ingredients.map((item) => [item.normalizedName, item.grams])
+    ingredients: draft.card.ingredients.map((item) => item.amount
+      ? [item.normalizedName, item.grams, item.amount]
+      : [item.normalizedName, item.grams]),
+    ...(draft.card.appliedSubstitutions && { substitutions: draft.card.appliedSubstitutions }),
+    ...(draft.card.provenance === 'source-checked' && {
+      instructions: draft.card.steps.map((step) => [step.title, step.action, step.minutes, step.temperatureC])
+    })
   });
 }
 

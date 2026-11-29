@@ -11,10 +11,10 @@ test('подбирает, сохраняет, пересчитывает и во
 
   await page.goto('/start');
   await page.getByRole('button', { name: 'Старт' }).click();
-  await page.getByRole('checkbox', { name: 'Безглютеновая мучная смесь' }).check();
+  await page.getByRole('textbox', { name: 'Другие продукты' }).fill('Безглютеновая смесь King Arthur All-Purpose, растительное масло');
   await page.getByRole('button', { name: 'Подобрать рецепт' }).click();
-  await expect(page.getByRole('heading', { name: /безглютеновые блины или вафли/i })).toBeInViewport();
-  await expect(page.getByText('Не испытано приготовлением', { exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /безглютеновые блины King Arthur/i })).toBeInViewport();
+  await expect(page.getByText('Не испытано приготовлением командой приложения', { exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Gluten-Free Pancakes or Waffles' })).toHaveAttribute(
     'href', 'https://www.kingarthurbaking.com/recipes/gluten-free-pancakes-or-waffles-recipe'
   );
@@ -24,18 +24,18 @@ test('подбирает, сохраняет, пересчитывает и во
   await page.getByRole('button', { name: 'Пересчитать' }).click();
   await page.getByRole('textbox', { name: 'Новый выход, порции' }).fill('8');
   await page.getByRole('button', { name: 'Рассчитать' }).click();
-  await expect(page.getByText('480 г', { exact: true })).toBeVisible();
+  await expect(page.getByText('182 г', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Сохранить пересчёт' }).click();
 
   await page.getByRole('button', { name: 'Готовить по шагам' }).click();
   await expect(page.getByRole('heading', { name: 'Смешать тесто' })).toBeVisible();
-  await expect(page.getByText('480 г', { exact: true })).toBeVisible();
-  await expect(page.getByRole('listitem').filter({ hasText: 'Разрыхлитель' })).toContainText('16 г');
-  await expect(page.getByRole('listitem').filter({ hasText: 'Соль' })).toContainText('6 г');
+  await expect(page.getByText('182 г', { exact: true })).toBeVisible();
+  await expect(page.getByRole('listitem').filter({ hasText: 'Разрыхлитель' })).toContainText('0,75 ч. л.');
+  await expect(page.getByRole('listitem').filter({ hasText: 'Соль' })).toContainText('0,38 ч. л.');
   await page.getByRole('button', { name: 'Шаг готов, дальше' }).click();
-  await expect(page.getByRole('heading', { name: 'Дать постоять' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Испечь блины' })).toBeVisible();
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Дать постоять' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Испечь блины' })).toBeVisible();
   await page.getByRole('button', { name: 'Предыдущий шаг' }).click();
   await expect(page.getByRole('heading', { name: 'Смешать тесто' })).toBeVisible();
   await page.getByRole('button', { name: 'Начало', exact: true }).click();
@@ -43,8 +43,8 @@ test('подбирает, сохраняет, пересчитывает и во
   const recent = page.getByRole('button', { name: /Последний сохранённый рецепт/ });
   await expect(recent).toContainText('8 порц.');
   await recent.click();
-  await expect(page.getByRole('heading', { name: /безглютеновые блины или вафли/i })).toBeInViewport();
-  await expect(page.getByText('480 г', { exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /безглютеновые блины King Arthur/i })).toBeInViewport();
+  await expect(page.getByText('182 г', { exact: true })).toBeVisible();
   expect(externalRequests).toEqual([]);
 });
 
@@ -55,6 +55,7 @@ test('ведёт с клавиатуры на узком экране в тём�
   await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
   await page.keyboard.press('Tab');
   await expect(page.getByRole('link', { name: 'Перейти к содержимому' })).toBeFocused();
+  await page.keyboard.press('Enter');
   await page.keyboard.press('Tab');
   const start = page.getByRole('button', { name: 'Старт' });
   await expect(start).toBeFocused();
@@ -87,13 +88,13 @@ test('ведёт с клавиатуры на узком экране в тём�
 test('восстанавливает состояние отдельно от версий и удаляет только после подтверждения', async ({ page }) => {
   await page.goto('/start');
   await page.getByRole('button', { name: 'Старт' }).click();
-  await page.getByRole('checkbox', { name: 'Безглютеновая мучная смесь' }).check();
+  await page.getByRole('textbox', { name: 'Другие продукты' }).fill('Безглютеновая смесь King Arthur All-Purpose, растительное масло');
   await page.getByRole('button', { name: 'Подобрать рецепт' }).click();
   await page.getByRole('button', { name: 'Сохранить рецепт' }).click();
   await page.evaluate(() => localStorage.setItem('gf-demo:app-view:v1', '{'));
   await page.reload();
-  await expect(page.getByRole('alert')).toHaveText(/не удалось прочитать состояние демо/i);
-  await page.getByRole('button', { name: 'Восстановить состояние демо' }).click();
+  await expect(page.getByRole('alert')).toHaveText(/не удалось прочитать состояние приложения/i);
+  await page.getByRole('button', { name: 'Восстановить состояние приложения' }).click();
   const recipesTab = page.getByRole('button', { name: 'Рецепты', exact: true });
   await recipesTab.click();
   await expect(recipesTab).toHaveAttribute('aria-current', 'page');
@@ -101,10 +102,10 @@ test('восстанавливает состояние отдельно от в
   const remove = page.getByRole('button', { name: 'Удалить', exact: true });
   await remove.click();
   const confirm = page.getByRole('alertdialog', { name: 'Удалить рецепт?' });
-  await expect(confirm).toHaveText(/безглютеновые блины или вафли/i);
+  await expect(confirm).toHaveText(/безглютеновые блины King Arthur/i);
   await confirm.getByRole('button', { name: 'Отмена' }).click();
   await expect(remove).toBeFocused({ timeout: 2000 });
-  await expect(page.getByRole('heading', { name: /безглютеновые блины или вафли/i })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /безглютеновые блины King Arthur/i })).toBeVisible();
   await remove.click();
   await confirm.getByRole('button', { name: 'Удалить рецепт' }).click();
   await expect(page.getByRole('heading', { name: 'Здесь появятся твои рецепты' })).toBeVisible();

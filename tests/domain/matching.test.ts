@@ -52,7 +52,7 @@ describe('matchRecipe', () => {
     const cards = listRecipeCards();
     const noRecipe = matchRecipe({ availableProducts: ['безглютеновая закваска'], restrictions }, cards);
     expect(noRecipe.kind).toBe('none');
-    expect(formatMatchResult(noRecipe)).toContain('В демо пока нет рецептов на безглютеновой закваске.');
+    expect(formatMatchResult(noRecipe)).toContain('В каталоге пока нет рецептов на безглютеновой закваске.');
 
     const mixed = matchRecipe({
       availableProducts: ['мука зелёной гречки', 'картофельный крахмал', 'безглютеновая закваска', 'дрожжи'],
@@ -65,7 +65,7 @@ describe('matchRecipe', () => {
     }
 
     const unverified = matchRecipe({ availableProducts: ['мука зелёной гречки', 'закваска'], restrictions }, cards);
-    expect(unverified.kind).toBe('none');
+    expect(unverified.kind).toBe('matched');
     expect(formatMatchResult(unverified)).toContain('закваска: нужно проверить состав конкретного продукта.');
   });
 
@@ -102,7 +102,7 @@ describe('matchRecipe', () => {
     expect(formatMatchResult(preference)).toContain('Возможны следы глютена.');
   });
 
-  it.each(['сахар', 'мёд или кленовый сироп'])('excludes cards with added sugar: %s', (product) => {
+  it.each(['сахар', 'мёд'])('excludes cards with added sugar: %s', (product) => {
     const cards = listRecipeCards();
     const availableProducts = [product];
     expect(matchRecipe({ availableProducts, restrictions }, cards).kind).toBe('matched');
@@ -113,7 +113,7 @@ describe('matchRecipe', () => {
 
   it('accepts a recipe without added sugar and asks to check packaged ingredients', () => {
     const result = matchRecipe({
-      availableProducts: ['безглютеновая мучная смесь'],
+      availableProducts: ['крупа зелёной гречки'],
       restrictions: { ...restrictions, sugarPreference: 'no-added-sugar' }
     }, listRecipeCards());
     expect(result.kind).toBe('matched');
@@ -122,7 +122,7 @@ describe('matchRecipe', () => {
 
   it.each([
     [['тыква'], /не совпал/],
-    [['рисовая мука', 'неизвестная мука'], /неизвестная мука: нужно проверить/]
+    [['неизвестная мука'], /неизвестная мука: нужно проверить/]
   ] as const)('rejects unsuitable pantry input %j', (availableProducts, explanation) => {
     const result = matchRecipe({ availableProducts, restrictions }, [card('safe', [ingredient({ name: 'Рисовая мука' })])]);
     expect(result.kind).toBe('none');
@@ -239,7 +239,7 @@ describe('matchRecipe', () => {
       expect(result.card.id).toBe('fewer-missing');
       expect(result.missing).toEqual([]);
       expect(formatMatchResult(result)).toContain('Источник');
-      expect(formatMatchResult(result)).toContain('не испытано приготовлением');
+      expect(formatMatchResult(result)).toContain('Не испытано приготовлением');
     }
   });
 
@@ -268,7 +268,21 @@ describe('matchRecipe', () => {
     expect(text).toContain('Проверь упаковку и чистоту рабочей поверхности.');
     expect(text).toContain('1. Смешать: Соедини ингредиенты.');
     expect(text).toContain('https://example.test/source');
-    expect(text).toContain('Конкретная упаковка и кухня этим демо не подтверждены.');
+    expect(text).toContain('Проверь конкретные упаковки и условия приготовления.');
     expect(text).not.toMatch(/гарантированно безопас|абсолютно безопас/i);
+  });
+
+  it('suggests the published soy replacement and rejects it if soy is excluded', () => {
+    const availableProducts = ['Безглютеновая смесь King Arthur All-Purpose', 'Соевый напиток без глютена', 'Молоко'];
+    const cards = listRecipeCards();
+    const result = matchRecipe({ availableProducts, restrictions: { ...restrictions, allergens: ['milk'] } }, cards);
+    expect(result.kind).toBe('matched');
+    if (result.kind === 'matched') {
+      expect(result.card.id).toBe('ka-pancakes');
+      expect(result.card.appliedSubstitutions).toHaveLength(1);
+      expect(result.card.ingredients.find((item) => item.name.includes('Соевый'))?.allergens).toEqual(['soy']);
+      expect(result.card.steps[0].ingredientNames).toContain('Соевый напиток без глютена');
+    }
+    expect(matchRecipe({ availableProducts, restrictions: { ...restrictions, allergens: ['milk', 'soy'] } }, cards).kind).toBe('none');
   });
 });

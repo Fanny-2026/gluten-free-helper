@@ -1,19 +1,19 @@
 import { formatNumber } from '../app/scaling';
 import type { Ingredient, RecipeCard } from '../domain/types';
+import { allergenLabels } from '../domain/types';
+
+export function recipeTitle(card: RecipeCard): string {
+  return card.provenance === 'adapted-demo' ? card.title.replace(/^Демо: /u, '') : card.title;
+}
 
 const statusLabels: Record<Ingredient['safetyStatus'], string> = {
-  allowed: 'Подходит по тестовому составу',
+  allowed: 'Оценено по составу рецепта',
   blocked: 'Есть конфликт',
   unknown: 'Нужно проверить'
 };
 
-const allergenLabels: Record<Ingredient['allergens'][number], string> = {
-  wheat: 'пшеница', milk: 'молоко', egg: 'яйцо', peanut: 'арахис',
-  'tree-nut': 'орехи', soy: 'соя', sesame: 'кунжут'
-};
-
-function gramsLabel(grams: number | null) {
-  if (grams === null) return 'Нет данных';
+export function ingredientAmount({ grams, amount }: Ingredient) {
+  if (grams === null) return amount ? `${formatNumber(amount.value)} ${amount.unit}` : 'По вкусу';
   return grams > 0 && grams < 0.01 ? 'Меньше 0,01 г' : `${formatNumber(grams)} г`;
 }
 
@@ -22,11 +22,12 @@ export function Ingredients({ items, showStatus = false }: { items: readonly Ing
     <ul className="ingredients">
       {items.map((item) => (
         <li className="ingredient" key={item.normalizedName}>
-          <div className="ingredient-line"><span>{item.name}</span><strong>{gramsLabel(item.grams)}</strong></div>
+          <div className="ingredient-line"><span>{item.name}</span><strong>{ingredientAmount(item)}</strong></div>
           {showStatus && (
             <div className="ingredient-meta">
               <span>{statusLabels[item.safetyStatus]}</span>
               {item.allergens.length > 0 && <span>Аллергены: {item.allergens.map((allergen) => allergenLabels[allergen]).join(', ')}</span>}
+              {item.checkLabel && <span>Проверь состав и маркировку на своей упаковке.</span>}
               {item.safetyStatus !== 'allowed' && item.safetyNote && <span>{item.safetyNote}</span>}
             </div>
           )}
@@ -40,8 +41,8 @@ export function Provenance({ card }: { card: RecipeCard }) {
   return (
     <div className="provenance">
       <div className="status-row">
-        <span className="status-tag">Адаптированная демонстрационная карточка</span>
-        <span className="status-tag">Не испытано приготовлением</span>
+        <span className="status-tag">{card.provenance === 'source-checked' ? 'Сверено с первоисточником' : 'Ранняя сохранённая адаптация'}</span>
+        <span className="status-tag">Не испытано приготовлением командой приложения</span>
       </div>
       <p>Первоисточник · {card.source.author}<br />
         <a href={card.source.url} target="_blank" rel="noopener noreferrer">{card.source.title}</a>
@@ -83,5 +84,18 @@ export function RecipeDetails({ card }: { card: RecipeCard }) {
       </section>
     </>
   );
+}
+
+const recipeImages: Readonly<Record<string, string>> = {
+  'ka-pancakes': 'pancakes', 'ka-sandwich-bread': 'sandwich-bread',
+  'tarvid-buckwheat-quinoa': 'buckwheat-bread', 'gfa-fougasse': 'fougasse'
+};
+
+export function RecipePicture({ card }: { card: RecipeCard }) {
+  const image = recipeImages[card.id];
+  return image ? <figure className="dish-frame">
+    <img src={`${import.meta.env.BASE_URL}assets/${image}.webp`} alt={card.title} />
+    <figcaption>Иллюстрация блюда</figcaption>
+  </figure> : null;
 }
 

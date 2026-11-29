@@ -3,6 +3,8 @@ import type { FormEvent } from 'react';
 import type { useDemo } from '../app/useDemo';
 import { urgentInstructions } from '../domain/matching';
 import type { GlutenMode, RestrictionSet, SevereSymptom, SugarPreference } from '../domain/types';
+import { allergenLabels } from '../domain/types';
+import { ingredientKey } from '../domain/matching';
 import { SelectControl } from './SelectControl';
 
 const glutenModes = {
@@ -13,7 +15,7 @@ const glutenModes = {
   },
   strict: {
     label: 'Строгий безглютеновый режим',
-    help: 'Демо исключает незнакомые продукты с неясным составом. При целиакии проверь этикетки и избегай контакта с глютеном на кухне.'
+    help: 'Подбор исключает рецепты с неясным составом обязательных ингредиентов. При целиакии проверь этикетки и избегай контакта с глютеном на кухне.'
   }
 } satisfies Record<GlutenMode, { label: string; help: string }>;
 
@@ -41,10 +43,8 @@ const productArt: Readonly<Record<string, string>> = {
 };
 const featuredProducts = Object.keys(productArt).slice(0, 12);
 
-const allergens = [
-  ['milk', 'Молоко'], ['egg', 'Яйцо'], ['peanut', 'Арахис'],
-  ['tree-nut', 'Орехи'], ['soy', 'Соя'], ['sesame', 'Кунжут']
-] as const;
+const allergens = (Object.keys(allergenLabels) as Array<keyof typeof allergenLabels>)
+  .filter((key) => key !== 'wheat').map((key) => [key, allergenLabels[key]] as const);
 
 const symptoms: ReadonlyArray<readonly [SevereSymptom, string]> = [
   ['throat-swelling', 'Внезапный отёк горла или языка'],
@@ -67,6 +67,8 @@ function describeRestrictions(profile: RestrictionSet): string {
 export function InputScreen({ demo }: { demo: ReturnType<typeof useDemo> }) {
   const [query, setQuery] = useState('');
   const [flying, setFlying] = useState<string | null>(null);
+  const [customName, setCustomName] = useState('');
+  const [customError, setCustomError] = useState<string | null>(null);
   const firstProduct = useRef<HTMLInputElement>(null);
   const otherProducts = useRef<HTMLTextAreaElement>(null);
   const restoredField = useRef(demo.view.openField);
@@ -95,6 +97,12 @@ export function InputScreen({ demo }: { demo: ReturnType<typeof useDemo> }) {
     const invalid = demo.submitMatch();
     if (invalid === 'products') (firstProduct.current ?? otherProducts.current)?.focus();
     if (invalid === 'otherProducts') otherProducts.current?.focus();
+  }
+
+  function addCustomProduct() {
+    const error = demo.addCustomProduct(customName);
+    setCustomError(error);
+    if (!error) setCustomName('');
   }
 
   function productChoice([id, name]: readonly [string, string], index?: number) {
@@ -162,7 +170,29 @@ export function InputScreen({ demo }: { demo: ReturnType<typeof useDemo> }) {
               onFocus={() => demo.focusField('otherProducts')} onChange={(event) => demo.setOtherProducts(event.target.value)}
               placeholder="Например, киноа, зелёная гречка" />
           </label>
-          <p className="field-help" id="other-help">Перечисли названия через запятую. Демо сопоставляет их с локальным словарём.</p>
+          <p className="field-help" id="other-help">Перечисли названия через запятую. Если состав продукта зависит от марки, сверь его с этикеткой.</p>
+          <fieldset className="nested-fieldset">
+            <legend>Свои продукты</legend>
+            {demo.customProducts.map((name) => {
+              const id = ingredientKey(name);
+              return <div className="custom-product" key={id}>
+                {productChoice([id, name])}
+                <button type="button" className="button button-subtle" aria-label={`Убрать продукт «${name}»`}
+                  onClick={() => demo.removeCustomProduct(name)}>Убрать</button>
+              </div>;
+            })}
+            <label className="field">
+              Название продукта
+              <input type="text" value={customName} maxLength={80} aria-invalid={Boolean(customError)}
+                aria-describedby={customError ? 'custom-error' : undefined}
+                onChange={(event) => { setCustomName(event.target.value); setCustomError(null); }}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') { event.preventDefault(); addCustomProduct(); }
+                }} />
+            </label>
+            {customError && <p id="custom-error" className="field-error" role="alert">{customError}</p>}
+            <button type="button" className="button button-secondary" onClick={addCustomProduct}>Добавить продукт</button>
+          </fieldset>
           {extraError && <p role="alert" className="field-error" id="other-error">{inputError.message}</p>}
         </fieldset>
         <fieldset className="panel">
