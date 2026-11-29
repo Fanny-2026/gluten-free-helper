@@ -1,0 +1,13 @@
+.env
+.env.*
+!.env.example
+node_modules/
+__pycache__/
+.DS_Store
+.aispa-work/serve.*
+dist/
+dist-domain/
+coverage/
+test-results/
+playwright-report/
+.aidesign-work/

@@ -1,8 +1,9 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import type { useDemo } from '../app/useDemo';
 import { urgentInstructions } from '../domain/matching';
 import type { GlutenMode, RestrictionSet, SevereSymptom, SugarPreference } from '../domain/types';
+import { SelectControl } from './SelectControl';
 
 const glutenModes = {
   any: { label: 'Без ограничений', help: 'Подбор без фильтра по глютену.' },
@@ -15,6 +16,30 @@ const glutenModes = {
     help: 'Демо исключает незнакомые продукты с неясным составом. При целиакии проверь этикетки и избегай контакта с глютеном на кухне.'
   }
 } satisfies Record<GlutenMode, { label: string; help: string }>;
+
+const glutenOptions = Object.entries(glutenModes).map(([value, { label }]) => ({ value, label }));
+const sugarOptions = [
+  { value: 'any', label: 'Без ограничений' },
+  { value: 'no-added-sugar', label: 'Без добавленного сахара' },
+  { value: 'sugar-substitute', label: 'С сахарозаменителем' }
+] as const;
+
+const productArt: Readonly<Record<string, string>> = {
+  'куриное филе': 'chicken',
+  'яйцо': 'egg',
+  'кабачок': 'zucchini',
+  'морковь': 'carrot',
+  'сыр': 'cheese',
+  'рис': 'rice',
+  'молоко': 'milk',
+  'безглютеновая мучная смесь': 'flour',
+  'растительное масло': 'oil',
+  'разрыхлитель': 'powder',
+  'крупа зелёной гречки': 'buckwheat',
+  'помидор': 'tomato',
+  'мука зелёной гречки': 'flour'
+};
+const featuredProducts = Object.keys(productArt).slice(0, 12);
 
 const allergens = [
   ['milk', 'Молоко'], ['egg', 'Яйцо'], ['peanut', 'Арахис'],
@@ -40,6 +65,8 @@ function describeRestrictions(profile: RestrictionSet): string {
 }
 
 export function InputScreen({ demo }: { demo: ReturnType<typeof useDemo> }) {
+  const [query, setQuery] = useState('');
+  const [flying, setFlying] = useState<string | null>(null);
   const firstProduct = useRef<HTMLInputElement>(null);
   const otherProducts = useRef<HTMLTextAreaElement>(null);
   const restoredField = useRef(demo.view.openField);
@@ -47,8 +74,17 @@ export function InputScreen({ demo }: { demo: ReturnType<typeof useDemo> }) {
   const hasSevereSymptoms = demo.severe.length > 0;
   const extraError = inputError?.field === 'otherProducts';
   const productsError = inputError?.field === 'products';
-  const productChoices = demo.products.slice(0, 8);
-  const otherChoices = demo.products.slice(8);
+  const search = query.trim().toLocaleLowerCase('ru-RU').replaceAll('ё', 'е');
+  const visibleProducts = demo.products.filter(([, name]) =>
+    name.toLocaleLowerCase('ru-RU').replaceAll('ё', 'е').includes(search));
+  const productChoices = featuredProducts.flatMap((id) => visibleProducts.filter(([candidate]) => candidate === id));
+  const otherChoices = visibleProducts.filter(([id]) => !featuredProducts.includes(id));
+
+  useEffect(() => {
+    if (!flying) return;
+    const timer = window.setTimeout(() => setFlying(null), 700);
+    return () => window.clearTimeout(timer);
+  }, [flying]);
 
   useEffect(() => {
     if (restoredField.current === 'otherProducts') otherProducts.current?.focus();
@@ -62,11 +98,16 @@ export function InputScreen({ demo }: { demo: ReturnType<typeof useDemo> }) {
   }
 
   function productChoice([id, name]: readonly [string, string], index?: number) {
+    const art = productArt[id];
     return (
-      <label className="choice" key={id}>
+      <label className={`choice product-card ${art ? `product-${art}` : ''} ${flying === id ? 'is-flying' : ''}`} key={id}>
         <input type="checkbox" checked={view.products.includes(id)} ref={index === 0 ? firstProduct : undefined}
-          onChange={() => demo.toggleProduct(id)} />
-        <span>{name}</span>
+          onChange={(event) => {
+            demo.toggleProduct(id);
+            setFlying(event.currentTarget.checked ? id : null);
+          }} />
+        {art && <span className="product-visual"><img src={`${import.meta.env.BASE_URL}assets/${art}.webp`} alt="" /></span>}
+        <span className="product-name">{name}</span>
       </label>
     );
   }
@@ -82,6 +123,7 @@ export function InputScreen({ demo }: { demo: ReturnType<typeof useDemo> }) {
     return <section className="panel">
       <h1>Восстановление профиля</h1>
       <p role="alert">{demo.profileError?.message}</p>
+      {/* aidesign-ignore: icon-button-no-label — Название задаётся видимым текстом по состоянию профиля. */}
       <button type="button" className="button button-primary" onClick={demo.recoverProfile}>
         {demo.profileError?.code === 'PROFILE_DATA_CORRUPTED' ? 'Сбросить ограничения владельца' : 'Повторить чтение профиля'}
       </button>
@@ -97,9 +139,19 @@ export function InputScreen({ demo }: { demo: ReturnType<typeof useDemo> }) {
       <form className="screen-stack" onSubmit={submit}>
         <fieldset className="panel" aria-describedby={productsError ? 'products-error' : undefined}>
           <legend>Продукты под рукой</legend>
+          <div className="selection-stage">
+            <p className="basket" aria-live="polite">В миске <strong>{view.products.length}</strong></p>
+            <img key={flying ?? 'idle'} className={flying ? 'selection-chef is-reacting' : 'selection-chef'}
+              src={`${import.meta.env.BASE_URL}assets/chef.webp`} alt="Поварёнок с миской" />
+          </div>
+          <label className="field product-search">
+            Найти продукт
+            <input type="text" value={query} onChange={(event) => setQuery(event.target.value)} />
+          </label>
           {productsError && <p role="alert" className="field-error" id="products-error">{inputError.message}</p>}
-          {productChoices.length > 0 && <div className="choice-grid">{productChoices.map(productChoice)}</div>}
-          {otherChoices.length > 0 && <details className="inline-details" open={otherChoices.some(([id]) => view.products.includes(id)) || undefined}>
+          {visibleProducts.length === 0 && <p className="field-help">Продукт не найден. Можно вписать его в поле «Другие продукты».</p>}
+          {productChoices.length > 0 && <div className="choice-grid product-grid">{productChoices.map(productChoice)}</div>}
+          {otherChoices.length > 0 && <details className="inline-details" open={Boolean(search) || otherChoices.some(([id]) => view.products.includes(id)) || undefined}>
             <summary>Ещё продукты</summary>
             <div className="choice-grid">{otherChoices.map((product) => productChoice(product))}</div>
           </details>}
@@ -117,6 +169,7 @@ export function InputScreen({ demo }: { demo: ReturnType<typeof useDemo> }) {
           <legend>Ограничения</legend>
           <div className="profile-line">
             <p><strong>{restrictions.guestMode ? 'Профиль гостя' : 'Профиль владельца'}</strong></p>
+            {/* aidesign-ignore: icon-button-no-label — Название задаётся видимым текстом по режиму профиля. */}
             <button type="button" className="button button-subtle" onClick={demo.toggleGuestMode}>
               {restrictions.guestMode ? 'Выйти из гостевого режима' : 'Включить гостевой режим'}
             </button>
@@ -128,20 +181,14 @@ export function InputScreen({ demo }: { demo: ReturnType<typeof useDemo> }) {
           <div className="choice-grid">
             <label className="field">
               <span id="gluten-label">Глютен</span>
-              <select value={restrictions.glutenMode} aria-labelledby="gluten-label" aria-describedby="gluten-help"
-                onChange={(event) => demo.setRestriction({ ...restrictions, glutenMode: event.target.value as GlutenMode })}>
-                {Object.entries(glutenModes).map(([value, { label }]) => <option key={value} value={value}>{label}</option>)}
-              </select>
+              <SelectControl options={glutenOptions} value={restrictions.glutenMode} labelledBy="gluten-label"
+                describedBy="gluten-help" onChange={(value) => demo.setRestriction({ ...restrictions, glutenMode: value as GlutenMode })} />
               <span className="field-help" id="gluten-help">{glutenModes[restrictions.glutenMode].help}</span>
             </label>
             <label className="field">
               <span id="sugar-label">Добавленный сахар</span>
-              <select value={restrictions.sugarPreference ?? 'any'} aria-labelledby="sugar-label" aria-describedby="sugar-help"
-                onChange={(event) => demo.setRestriction({ ...restrictions, sugarPreference: event.target.value as SugarPreference })}>
-                <option value="any">Без ограничений</option>
-                <option value="no-added-sugar">Без добавленного сахара</option>
-                <option value="sugar-substitute">С сахарозаменителем</option>
-              </select>
+              <SelectControl options={sugarOptions} value={restrictions.sugarPreference ?? 'any'} labelledBy="sugar-label"
+                describedBy="sugar-help" onChange={(value) => demo.setRestriction({ ...restrictions, sugarPreference: value as SugarPreference })} />
               <span className="field-help" id="sugar-help">Мёд и сиропы учитываются как добавленный сахар.</span>
             </label>
           </div>
@@ -173,6 +220,7 @@ export function InputScreen({ demo }: { demo: ReturnType<typeof useDemo> }) {
             </div>
           </fieldset>
         </details>
+        {/* aidesign-ignore: icon-button-no-label — Название задаётся видимым текстом по результату выбора. */}
         <button type="submit" className={hasSevereSymptoms ? 'button button-danger' : 'button button-primary'}>
           {hasSevereSymptoms ? 'Показать срочные действия' : 'Подобрать рецепт'}
         </button>

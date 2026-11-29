@@ -1,0 +1,52 @@
+.select-control {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  position: relative;
+}
+
+.select-control > select {
+  position: absolute;
+  inset: 0;
+  block-size: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.select-value {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2);
+  min-block-size: var(--size-touch);
+  padding: var(--space-2);
+  border: var(--size-border) solid var(--color-control);
+  border-radius: var(--radius-field);
+  background: var(--color-paper);
+  color: var(--color-text);
+  font-weight: var(--weight-body);
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  transition: border-color var(--motion-feedback);
+}
+
+.select-value::after {
+  content: '';
+  inline-size: var(--space-2);
+  block-size: var(--space-2);
+  margin-inline-end: var(--space-1);
+  border: solid currentColor;
+  border-width: 0 var(--size-border) var(--size-border) 0;
+  transform: translateY(-25%) rotate(45deg);
+}
+
+.select-control:hover .select-value { border-color: var(--color-olive); }
+
+.select-control:focus-within .select-value {
+  outline: var(--size-focus) solid var(--color-focus);
+  outline-offset: 3px;
+}
+
+@media (forced-colors: active) {
+  .select-value { border-color: ButtonText; background: Canvas; color: CanvasText; }
+  .select-control:focus-within .select-value { outline-color: Highlight; }
+}

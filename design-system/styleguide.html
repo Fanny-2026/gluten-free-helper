@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="ru">
+<!-- aidesign-ignore-file: cramped-padding — общие стили загружаются из app.css, размеры проверяются в Chromium. -->
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Компоненты · Безглютеновая кухня</title>
+  <link rel="stylesheet" href="../src/styles/app.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="app-header"><span class="app-brand">Безглютеновая кухня</span></header>
+    <main class="main-content screen-stack">
+      <h1>Компоненты интерфейса</h1>
+      <section class="panel screen-stack">
+        <h2>Кнопки</h2>
+        <div class="actions">
+          <button type="button" class="button button-primary">Подобрать рецепт</button>
+          <button type="button" class="button button-secondary">Изменить ввод</button>
+          <button type="button" class="button button-danger">Удалить рецепт</button>
+          <button type="button" class="button button-secondary" disabled>Предыдущий шаг</button>
+        </div>
+      </section>
+      <section class="panel screen-stack">
+        <h2>Выбор и ввод</h2>
+        <div class="choice-grid">
+          <label class="choice"><input type="checkbox" checked>Мука зелёной гречки</label>
+          <label class="choice"><input type="checkbox">Дрожжи</label>
+        </div>
+        <div>
+          <label class="field">Новый выход, порции
+            <input type="text" inputmode="decimal" value="0" aria-invalid="true" aria-describedby="example-error">
+          </label>
+          <p class="field-error" id="example-error">Укажи положительное число порций.</p>
+        </div>
+      </section>
+      <section class="screen-stack">
+        <h2>Уведомления</h2>
+        <p class="notice notice-success">Рецепт сохранён.</p>
+        <p class="notice">Проверь состав на упаковке.</p>
+        <p class="notice notice-error">Не удалось записать шаг готовки. Повтори действие.</p>
+      </section>
+    </main>
+  </div>
+</body>
+</html>

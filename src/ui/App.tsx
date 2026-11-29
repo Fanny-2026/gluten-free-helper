@@ -2,9 +2,11 @@ import { useEffect, useRef } from 'react';
 import { useDemo } from '../app/useDemo';
 import type { KeyValueStore } from '../storage/keyValueStore';
 import { CookingScreen } from './CookingScreen';
+import { Icon } from './Icon';
 import { InputScreen } from './InputScreen';
 import { MatchScreen } from './MatchScreen';
 import { ScaleScreen } from './ScaleScreen';
+import { StartScreen } from './StartScreen';
 import { VersionDetail, VersionList } from './VersionScreens';
 
 export function App({ store }: { store: KeyValueStore }) {
@@ -18,7 +20,9 @@ export function App({ store }: { store: KeyValueStore }) {
 
   useEffect(() => {
     if (previousScreen.current !== view.screen) {
-      heading.current?.focus();
+      heading.current?.focus({ preventScroll: true });
+      const page = document.scrollingElement;
+      if (page) page.scrollTop = 0;
       previousScreen.current = view.screen;
     }
   }, [view.screen]);
@@ -35,21 +39,11 @@ export function App({ store }: { store: KeyValueStore }) {
           <p>{demo.viewError}</p>
           <button type="button" className="button button-secondary" onClick={demo.recoverView}>Восстановить состояние демо</button>
         </div>}
-        {!urgent && demo.feedback && <p className={`notice notice-${demo.feedback.kind}`} role={demo.feedback.kind === 'error' ? 'alert' : 'status'}>
-          {demo.feedback.message}
-        </p>}
-        {view.screen === 'start' && (
-          <section className="welcome">
-            <p className="section-label">/start</p>
-            <h1>Что сегодня приготовим?</h1>
-            <p className="lead">Отметь, какие продукты есть дома, чтобы подобрать безглютеновый рецепт. При желании выбери вариант «Без добавленного сахара».</p>
-            <button type="button" className="button button-primary" onClick={() => demo.goTo('input')}>Начать</button>
-            <div className="welcome-notes">
-              <p>Демо работает в браузере. Подключение Telegram потребует отдельного решения.</p>
-              <p>Рынок оператора и аудитории предстоит выбрать до пилота.</p>
-            </div>
-          </section>
-        )}
+        {!urgent && demo.feedback && <div className={`notice notice-${demo.feedback.kind}`} role={demo.feedback.kind === 'error' ? 'alert' : 'status'}>
+          {demo.feedback.kind === 'success' && <img className="saved-chef" src={`${import.meta.env.BASE_URL}assets/chef-approve.webp`} alt="" />}
+          <span>{demo.feedback.message}</span>
+        </div>}
+        {view.screen === 'start' && <StartScreen demo={demo} />}
         {view.screen === 'input' && <InputScreen demo={demo} />}
         {view.screen === 'result' && <MatchScreen demo={demo} />}
         {view.screen === 'versions' && <VersionList demo={demo} />}
@@ -64,7 +58,8 @@ export function App({ store }: { store: KeyValueStore }) {
         </section>}
       </main>
       <nav className="bottom-nav" aria-label="Основная навигация">
-        <button type="button" aria-current={view.screen === 'start' ? 'page' : undefined} onClick={() => demo.goTo('start')}>Начало</button>
+        <button type="button" aria-label="Начало" aria-current={view.screen === 'start' ? 'page' : undefined}
+          onClick={() => demo.goTo('start')}><Icon name="home" className="nav-home-icon" /></button>
         <button type="button" aria-current={view.screen === 'input' || view.screen === 'result' ? 'page' : undefined} onClick={() => demo.goTo('input')}>Продукты</button>
         <button type="button" aria-current={view.screen === 'versions' || view.screen === 'version' || view.screen === 'scale' ? 'page' : undefined}
           onClick={() => { demo.refreshVersions(); demo.goTo('versions'); }}>Рецепты</button>

@@ -74,6 +74,11 @@ export function useDemo(store: KeyValueStore) {
   productOptions.delete('безглютеновая хлебная смесь');
   productOptions.delete('активные сухие дрожжи');
   productOptions.set('безглютеновая закваска', 'Безглютеновая закваска');
+  // These pantry choices remain inputs to the existing matcher; they do not create recipes.
+  for (const [id, name] of [
+    ['куриное филе', 'Куриное филе'], ['кабачок', 'Кабачок'], ['морковь', 'Морковь'],
+    ['сыр', 'Сыр'], ['рис', 'Рис'], ['помидор', 'Помидор']
+  ]) productOptions.set(id, name);
   const products = [...productOptions];
   const version = versionRead.entries.find((item) => item.id === view.versionId);
   const cookingVersion = versionRead.entries.find((item) => item.id === session?.versionId);

@@ -1,0 +1,15 @@
+{
+  "items": [
+    {
+      "slot": "Иллюстрация фугассы на старте",
+      "file": "src/assets/img/fougasse.webp",
+      "kind": "image",
+      "source": "codex-image-gen",
+      "prompt": "Use case: photorealistic-natural. Generate one original landscape 3:2 editorial food photograph for a Russian gluten-free baking mini-app. A golden, modestly rustic gluten-free French fougasse flatbread, a flattened elongated leaf shape with five clearly cut diagonal open slits, olive oil gleam, a few tiny rosemary leaves to the side as styling. An overhead camera at 85 to 90 degrees. The bread is centered cleanly on pale sage ceramic or pale sage kitchen surface, diagonal at about 30 degrees. Keep all main silhouette inside the central 65% for a square or soft circular crop. A little crumb texture and warm amber crust, editorial daylight, soft short shadows, very restrained props, authentic not rendered. No other breads, no price tags, no letters, no logos, no watermark, no people. Generate independently from this text.",
+      "model": "Codex ImageGen",
+      "at": "2026-11-29T00:03:30+03:00",
+      "alt": "Подрумяненная фугасса с прорезями в форме листа",
+      "variants": []
+    }
+  ]
+}
